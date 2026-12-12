@@ -27,11 +27,15 @@ export default function Login() {
   const [pin, setPin] = useState('');
   const [subrol, setSubrol] = useState('paciente');
   const [error, setError] = useState('');
+  const [entrando, setEntrando] = useState(false);
 
-  const entrar = () => {
+  const entrar = async () => {
+    setEntrando(true);
+    setError('');
     const resultado = esProfesional
       ? iniciarProfesional(email, contrasena)
-      : iniciarPaciente(codigo, pin, subrol);
+      : await iniciarPaciente(codigo, pin, subrol);
+    setEntrando(false);
     if (!resultado.ok) return setError(resultado.error);
     router.replace(esProfesional ? '/panel' : '/inicio');
   };
@@ -98,7 +102,7 @@ export default function Login() {
           )}
 
           {error ? <T color={c.peligro}>{error}</T> : null}
-          <Boton titulo="Entrar" onPress={entrar} />
+          <Boton titulo={entrando ? 'Entrando…' : 'Entrar'} onPress={entrar} desactivado={entrando} />
         </Tarjeta>
 
         <Tarjeta>
@@ -109,6 +113,11 @@ export default function Login() {
               : `Código ${CUENTAS_DEMO.paciente.codigo} · PIN ${CUENTAS_DEMO.paciente.pin}`}
           </T>
           <Boton titulo="Rellenar con la cuenta de prueba" variante="texto" onPress={rellenarDemo} />
+          {!esProfesional ? (
+            <T v="pequeno" suave>
+              Pacientes de prueba creados por el médico: usa el código BETA-… y el PIN que aparecen en su ficha.
+            </T>
+          ) : null}
         </Tarjeta>
       </Pantalla>
     </KeyboardAvoidingView>

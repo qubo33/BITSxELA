@@ -137,23 +137,35 @@ export const MODELO = {
   diferenciaMinima: 0.1,  // diferencia para decir cuál llegará antes
   umbralFvc: 50,          // % del predicho (criterio de VNI)
   umbralPesoPerdido: 10,  // % de peso perdido (criterio de sonda)
+
+  // Riesgo de SONDA con el modelo ordinal de Noah (src/modelo/modelo_q3.json):
+  // probabilidad de que la pregunta 3 baje a <= 1 dentro de horizonteMeses.
+  // false -> se usa la regresión logística de coeficientes.json.
+  usarModeloQ3: true,
+  // Días de la curva "probabilidad de sonda" en la ficha del paciente
+  horizontesCurvaDias: [30, 60, 90, 180, 270, 365],
 };
 
 // ---------------------------------------------------------------------------
 // 8. SERVIDOR DEL PROGRAMA ESTADÍSTICO
 // ---------------------------------------------------------------------------
 // url:
-//   - Versión web en el mismo ordenador: 'http://localhost:8000'
-//   - Móvil: la IP del ordenador donde corre el servidor, por ejemplo
-//     'http://192.168.1.23:8000' (en Mac: ipconfig getifaddr en0).
-//     El móvil y el ordenador tienen que estar en la misma red.
-// usarEjemplo: true -> no se conecta; usa src/datos/ejemploAnalisis.json.
-//   Ponlo en false cuando el servidor de Sara esté funcionando.
+//   'auto' -> la app busca sola el ordenador donde corre "npx expo start"
+//             (sirve para navegador, simulador y móvil en la misma wifi).
+//   Si 'auto' no funciona (por ejemplo, con --tunnel), pon la IP a mano:
+//             'http://192.168.1.23:8000'   (en Mac: ipconfig getifaddr en0)
+//   El servidor de Python tiene que estar en ese mismo ordenador, puerto 8000.
+// usarEjemplo: true -> el botón Analizar no se conecta; usa src/datos/ejemploAnalisis.json.
+// compartirPacientes: true -> los pacientes de prueba (BETA-xxx) y sus
+//   cuestionarios se guardan en el servidor y se ven desde cualquier dispositivo.
 export const SERVIDOR = {
-  url: 'http://localhost:8000',
+  url: 'auto',
+  puerto: 8000,
   ruta: '/analizar',
   usarEjemplo: false,
+  compartirPacientes: true,
   tiempoMaximoMs: 10000,
+  segundosActualizar: 8,   // cada cuánto se actualiza la lista del médico
 };
 
 // ---------------------------------------------------------------------------

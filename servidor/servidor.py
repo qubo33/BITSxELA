@@ -1,8 +1,17 @@
 """
 servidor.py
 Puerta entre la app (Expo) y el programa estadístico de Sara (als_pipeline.py).
+También guarda los PACIENTES DE PRUEBA (beta) y sus cuestionarios, para que el
+médico y el paciente puedan usar dispositivos distintos en la demo.
 
     app  --POST /analizar-->  traducir_entrada()  -->  analyze_patient()  -->  traducir_salida()  -->  app
+
+    Pacientes beta (se guardan en datos_demo.json, en esta carpeta):
+      GET    /pacientes                    lista de pacientes beta con sus cuestionarios
+      POST   /pacientes                    crear paciente beta (devuelve código y PIN)
+      DELETE /pacientes/{id}               borrar paciente beta
+      POST   /login-paciente               entrar con código y PIN
+      POST   /pacientes/{id}/registros     guardar un cuestionario semanal
 
 El script de Sara NO se toca: si cambia el formato de la app o del script,
 solo hay que ajustar las dos funciones de traducción de este archivo.
@@ -16,8 +25,12 @@ Probar a mano: abrir http://localhost:8000/docs en el navegador.
 """
 from __future__ import annotations
 
+import json
 import math
+import random
+import threading
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -193,7 +206,90 @@ def traducir_salida(resultado: dict) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# 3. Servidor
+# 3. Almacén de pacientes de prueba (archivo JSON)
+# --------------------------------------------------------------------------- #
+# Solo para la demo: datos inventados, sin cifrar, en un archivo local.
+# No uséis esto con pacientes reales.
+ARCHIVO_DATOS = Path(__file__).with_name("datos_demo.json")
+_candado = threading.Lock()
+
+
+def _leer_almacen() -> dict:
+    if ARCHIVO_DATOS.exists():
+        return json.loads(ARCHIVO_DATOS.read_text(encoding="utf-8"))
+    return {"pacientes": {}, "registros": {}}
+
+
+def _guardar_almacen(datos: dict) -> None:
+    ARCHIVO_DATOS.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _paciente_publico(almacen: dict, pid: str) -> dict:
+    """Paciente con sus cuestionarios (para la vista del médico)."""
+    return {**almacen["pacientes"][pid], "registros": almacen["registros"].get(pid, [])}
+
+
+def listar_pacientes() -> list[dict]:
+    with _candado:
+        almacen = _leer_almacen()
+        return [_paciente_publico(almacen, pid) for pid in sorted(almacen["pacientes"])]
+
+
+def crear_paciente(datos: dict) -> dict:
+    with _candado:
+        almacen = _leer_almacen()
+        numeros = [int(pid.split("-")[1]) for pid in almacen["pacientes"] if pid.startswith("BETA-")]
+        pid = f"BETA-{(max(numeros) + 1 if numeros else 1):03d}"
+        paciente = {
+            "id": pid,
+            "pin": f"{random.randint(0, 9999):04d}",
+            "creado": datetime.now().isoformat(timespec="seconds"),
+            "nombre": str(datos.get("nombre") or "Paciente beta"),
+            "edad": datos.get("edad"),
+            "sexo": datos.get("sexo"),
+            "inicioBulbar": 1 if datos.get("inicioBulbar") else 0,
+            "mesesPrevios": datos.get("mesesPrevios"),
+            "pesoInicial": datos.get("pesoInicial"),
+            "fvcInicial": datos.get("fvcInicial"),
+        }
+        almacen["pacientes"][pid] = paciente
+        almacen["registros"][pid] = []
+        _guardar_almacen(almacen)
+        return paciente
+
+
+def borrar_paciente(pid: str) -> None:
+    with _candado:
+        almacen = _leer_almacen()
+        if pid not in almacen["pacientes"]:
+            raise KeyError(pid)
+        del almacen["pacientes"][pid]
+        almacen["registros"].pop(pid, None)
+        _guardar_almacen(almacen)
+
+
+def login_paciente(codigo: str, pin: str) -> dict:
+    with _candado:
+        almacen = _leer_almacen()
+        paciente = almacen["pacientes"].get((codigo or "").strip().upper())
+        if not paciente or paciente["pin"] != str(pin):
+            raise PermissionError("Código de paciente o PIN incorrectos")
+        return paciente
+
+
+def guardar_registro(pid: str, registro: dict) -> None:
+    with _candado:
+        almacen = _leer_almacen()
+        if pid not in almacen["pacientes"]:
+            raise KeyError(pid)
+        lista = almacen["registros"].setdefault(pid, [])
+        if not any(r.get("id") == registro.get("id") for r in lista):  # sin duplicados al reintentar
+            lista.append({**registro, "pacienteId": pid})
+        _guardar_almacen(almacen)
+
+
+# --------------------------------------------------------------------------- #
+# 4. Servidor
 # --------------------------------------------------------------------------- #
 app = FastAPI(title="Pròxima · programa estadístico")
 
@@ -223,6 +319,42 @@ def analizar(datos_app: dict) -> dict:
         raise HTTPException(status_code=400, detail=str(error)) from error
     except Exception as error:  # cualquier otro fallo: se devuelve el motivo
         raise HTTPException(status_code=500, detail=f"Error al analizar: {error}") from error
+
+
+@app.get("/pacientes")
+def ruta_listar_pacientes() -> list[dict]:
+    return listar_pacientes()
+
+
+@app.post("/pacientes")
+def ruta_crear_paciente(datos: dict) -> dict:
+    return crear_paciente(datos)
+
+
+@app.delete("/pacientes/{pid}")
+def ruta_borrar_paciente(pid: str) -> dict:
+    try:
+        borrar_paciente(pid)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Ese paciente no existe") from error
+    return {"ok": True}
+
+
+@app.post("/login-paciente")
+def ruta_login_paciente(datos: dict) -> dict:
+    try:
+        return login_paciente(datos.get("codigo", ""), datos.get("pin", ""))
+    except PermissionError as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
+
+
+@app.post("/pacientes/{pid}/registros")
+def ruta_guardar_registro(pid: str, registro: dict) -> dict:
+    try:
+        guardar_registro(pid, registro)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Ese paciente no existe") from error
+    return {"ok": True}
 
 
 if __name__ == "__main__":

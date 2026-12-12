@@ -16,14 +16,13 @@ import { Pressable, View } from 'react-native';
 import { colorNivel, TarjetaRiesgo } from '../src/componentes/TarjetaRiesgo';
 import { Atras, BarraProgreso, Boton, Campo, Pantalla, Segmentado, T, Tarjeta } from '../src/componentes/ui';
 import { useApp } from '../src/datos/AppContext';
-import { buscarPaciente } from '../src/datos/demo';
 import { BLOQUES, PREGUNTAS, subescalas } from '../src/modelo/alsfrs';
 import { evaluarVisita } from '../src/modelo/riesgo';
 import { useTema } from '../src/tema/useTema';
 
 export default function Cuestionario() {
   const { modo = 'invitado', paciente: pacienteId } = useLocalSearchParams();
-  const { anadirRegistro, anadirVisita, visitas, registros } = useApp();
+  const { anadirRegistro, anadirVisita, visitas, registros, buscarPaciente, sesion } = useApp();
   const { c } = useTema();
 
   const paciente = pacienteId ? buscarPaciente(pacienteId) : null;
@@ -33,14 +32,14 @@ export default function Cuestionario() {
   );
   const ultimaVisita = visitasPaciente[visitasPaciente.length - 1];
   const ultimoPeso = modo === 'semanal'
-    ? [...registros].sort((a, b) => new Date(a.fecha) - new Date(b.fecha)).pop()?.peso
-    : ultimaVisita?.peso;
+    ? ([...registros].sort((a, b) => new Date(a.fecha) - new Date(b.fecha)).pop()?.peso ?? sesion?.pesoInicial)
+    : (ultimaVisita?.peso ?? paciente?.pesoInicial);
 
   const [paso, setPaso] = useState(0);
   const [respuestas, setRespuestas] = useState({});
   const [conSonda, setConSonda] = useState(false);
   const [peso, setPeso] = useState(ultimoPeso ? String(ultimoPeso) : '');
-  const [fvc, setFvc] = useState(ultimaVisita ? String(ultimaVisita.fvc) : '');
+  const [fvc, setFvc] = useState(String(ultimaVisita?.fvc ?? paciente?.fvcInicial ?? ''));
   const [mes, setMes] = useState(ultimaVisita ? String(ultimaVisita.mes + 3) : '0');
   const [resultado, setResultado] = useState(null);
 
@@ -59,20 +58,20 @@ export default function Cuestionario() {
     setTimeout(() => setPaso((p) => p + 1), 180); // pasa sola a la siguiente
   };
 
-  const terminar = () => {
+  const terminar = async () => {
     const datos = { respuestas, q5b: conSonda ? 1 : 0 };
     const numero = (t) => (t === '' ? undefined : Number(String(t).replace(',', '.')));
 
     if (modo === 'semanal') {
-      anadirRegistro({ ...datos, peso: numero(peso) });
-      setResultado({ s: subescalas(respuestas) });
+      const { enviado } = await anadirRegistro({ ...datos, peso: numero(peso) });
+      setResultado({ s: subescalas(respuestas), enviado });
     } else if (modo === 'visita' && paciente) {
       const visita = {
         ...datos, origen: 'consulta', fecha: new Date().toISOString(),
         mes: numero(mes) ?? 0, peso: numero(peso), fvc: numero(fvc),
       };
       anadirVisita(paciente.id, visita);
-      const evaluacion = evaluarVisita(visita, paciente, visitasPaciente[0]?.peso ?? visita.peso);
+      const evaluacion = evaluarVisita(visita, paciente, visitasPaciente[0]?.peso ?? paciente.pesoInicial ?? visita.peso, ultimaVisita ?? null);
       setResultado({ s: subescalas(respuestas), evaluacion });
     } else {
       setResultado({ s: subescalas(respuestas) });
@@ -102,13 +101,23 @@ export default function Cuestionario() {
 
         {resultado.evaluacion ? <TarjetaRiesgo evaluacion={resultado.evaluacion} /> : null}
 
-        {modo === 'semanal' ? (
+        {modo === 'semanal' && resultado.enviado ? (
           <Tarjeta>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
               <Ionicons name="checkmark-circle" size={26} color={c.semaforo.bajo} />
               <T v="subtitulo">¡Gracias! Enviado a tu equipo</T>
             </View>
             <T suave>Lo verán en la próxima revisión. Si notas un cambio brusco, no esperes: llama a tu equipo.</T>
+          </Tarjeta>
+        ) : null}
+
+        {modo === 'semanal' && resultado.enviado === false ? (
+          <Tarjeta style={{ borderWidth: 1.5, borderColor: c.semaforo.vigilar }}>
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+              <Ionicons name="cloud-offline" size={26} color={c.semaforo.vigilar} />
+              <T v="subtitulo">Guardado, pero sin enviar</T>
+            </View>
+            <T suave>No hay conexión con el servidor. Se queda guardado en este dispositivo y podrás reenviarlo desde Inicio.</T>
           </Tarjeta>
         ) : null}
 

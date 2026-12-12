@@ -17,6 +17,7 @@ import { Platform, Share } from 'react-native';
 
 import { SERVIDOR } from '../config/personalizar';
 import EJEMPLO from './ejemploAnalisis.json';
+import { urlServidor } from './servidorApi';
 
 export const VERSION_FORMATO = 1;
 
@@ -77,7 +78,7 @@ export async function analizar(entrada) {
   const control = new AbortController();
   const temporizador = setTimeout(() => control.abort(), SERVIDOR.tiempoMaximoMs);
   try {
-    const respuesta = await fetch(`${SERVIDOR.url}${SERVIDOR.ruta}`, {
+    const respuesta = await fetch(`${urlServidor()}${SERVIDOR.ruta}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(entrada),

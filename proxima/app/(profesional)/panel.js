@@ -1,20 +1,23 @@
 /**
  * Panel del profesional: lista de pacientes ordenada por riesgo,
  * con el semáforo de sonda y VNI a 6 meses.
+ * Los pacientes de prueba (BETA-xxx) vienen del servidor y la lista se
+ * actualiza sola cada pocos segundos mientras la pantalla está abierta.
  */
 
-import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { colorNivel, pct } from '../../src/componentes/TarjetaRiesgo';
-import { Campo, Fila, Pantalla, Pastilla, Seccion, T, Tarjeta } from '../../src/componentes/ui';
+import { Boton, Campo, Fila, Pantalla, Pastilla, Seccion, T, Tarjeta } from '../../src/componentes/ui';
+import { SERVIDOR } from '../../src/config/personalizar';
 import { useApp } from '../../src/datos/AppContext';
-import { PACIENTES } from '../../src/datos/demo';
 import { historialPaciente, riesgoMaximo } from '../../src/datos/historial';
-import { nivel } from '../../src/modelo/riesgo';
 import { subescalas } from '../../src/modelo/alsfrs';
+import { nivel } from '../../src/modelo/riesgo';
 import { useTema } from '../../src/tema/useTema';
+import { hora } from '../../src/utilidades/fechas';
 
 function Resumen({ numero, texto, color }) {
   return (
@@ -26,20 +29,36 @@ function Resumen({ numero, texto, color }) {
 }
 
 export default function Panel() {
-  const { sesion, ajustes, visitas, registros } = useApp();
+  const {
+    sesion, ajustes, visitas, todosLosPacientes, registrosDePaciente,
+    cargarPacientesBeta, estadoServidor,
+  } = useApp();
   const { c } = useTema();
   const [busqueda, setBusqueda] = useState('');
 
-  const lista = useMemo(() => PACIENTES
-    .map((p) => ({ p, h: historialPaciente(p, visitas, registros) }))
-    .sort((a, b) => riesgoMaximo(b.h.ultima?.evaluacion) - riesgoMaximo(a.h.ultima?.evaluacion)),
-  [visitas, registros]);
+  // Mientras el panel está en pantalla, pide al servidor los pacientes beta cada pocos segundos
+  useFocusEffect(useCallback(() => {
+    cargarPacientesBeta();
+    const temporizador = setInterval(cargarPacientesBeta, SERVIDOR.segundosActualizar * 1000);
+    return () => clearInterval(temporizador);
+  }, [cargarPacientesBeta]));
+
+  const lista = useMemo(() => todosLosPacientes
+    .map((p) => ({ p, h: historialPaciente(p, visitas, registrosDePaciente(p.id)) }))
+    .sort((a, b) => riesgoMaximo(b.h.actual) - riesgoMaximo(a.h.actual)),
+  [todosLosPacientes, visitas, registrosDePaciente]);
 
   const filtrada = lista.filter(({ p }) =>
     `${p.nombre} ${p.id}`.toLowerCase().includes(busqueda.trim().toLowerCase()));
 
-  const enRojo = lista.filter(({ h }) => h.ultima?.evaluacion.nivel === 'actuar').length;
-  const vigilar = lista.filter(({ h }) => h.ultima?.evaluacion.nivel === 'vigilar').length;
+  const enRojo = lista.filter(({ h }) => h.actual?.nivel === 'actuar').length;
+  const vigilar = lista.filter(({ h }) => h.actual?.nivel === 'vigilar').length;
+
+  const textoServidor = estadoServidor.ok === null
+    ? 'Conectando con el servidor…'
+    : estadoServidor.ok
+      ? `Servidor conectado · actualizado ${hora(estadoServidor.actualizado)}`
+      : `Sin conexión con el servidor: ${estadoServidor.mensaje}`;
 
   return (
     <Pantalla titulo="Pacientes" subtitulo={ajustes.nombreVisible || sesion.nombre}>
@@ -49,20 +68,28 @@ export default function Panel() {
         <Resumen numero={vigilar} texto="Vigilar" color={c.semaforo.vigilar} />
       </View>
 
+      {SERVIDOR.compartirPacientes ? (
+        <View style={{ gap: 8 }}>
+          <Boton titulo="Nuevo paciente de prueba" icono="person-add" onPress={() => router.push('/nuevo-paciente')} />
+          <T v="pequeno" color={estadoServidor.ok === false ? c.peligro : c.textoSuave} centrado>{textoServidor}</T>
+        </View>
+      ) : null}
+
       <Campo placeholder="Buscar por nombre o código" value={busqueda} onChangeText={setBusqueda} />
 
       <Seccion titulo="Ordenados por riesgo" pie="Datos de demostración. Ningún paciente es real.">
         {filtrada.map(({ p, h }, i) => {
-          const e = h.ultima.evaluacion;
-          const s = subescalas(h.ultima.respuestas);
+          const e = h.actual;
+          const respuestas = h.casa[h.casa.length - 1]?.respuestas ?? h.ultima?.respuestas;
+          const total = respuestas ? `ALSFRS-R ${subescalas(respuestas).total}/48` : 'sin cuestionarios';
           return (
             <Fila
               key={p.id}
               titulo={`${p.nombre} · ${p.id}`}
-              detalle={`${p.edad} años · inicio ${p.inicioBulbar ? 'bulbar' : 'espinal'} · ALSFRS-R ${s.total}/48 · mes ${h.ultima.mes}`}
+              detalle={`${p.edad ?? '?'} años · inicio ${p.inicioBulbar ? 'bulbar' : 'espinal'} · ${total}${p.beta ? ' · prueba' : ''}`}
               onPress={() => router.push(`/paciente/${p.id}`)}
               ultimo={i === filtrada.length - 1}
-              derecha={
+              derecha={e ? (
                 <View style={{ alignItems: 'flex-end', gap: 4 }}>
                   <Pastilla
                     texto={e.tiene.sonda ? 'Sonda: ya' : `Sonda ${pct(e.sonda)}`}
@@ -73,7 +100,7 @@ export default function Panel() {
                     color={e.tiene.vni ? c.textoSuave : colorNivel(c, nivel(e.vni))}
                   />
                 </View>
-              }
+              ) : <Pastilla texto="Sin datos" color={c.textoSuave} />}
             />
           );
         })}

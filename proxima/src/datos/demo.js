@@ -87,6 +87,8 @@ export function registrosSemilla(hoy = new Date()) {
     const bajada = semana <= 2 ? 1 : 0; // en las últimas semanas baja un poco al tragar
     registros.push({
       id: `semilla-${semana}`,
+      pacienteId: paciente.id,
+      enviado: true,
       fecha: fecha.toISOString(),
       autor: semana % 2 ? 'paciente' : 'cuidador',
       respuestas: { ...ultima.respuestas, q3: Math.max(0, ultima.respuestas.q3 - bajada) },

@@ -5,6 +5,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Alert, Linking, Platform, View } from 'react-native';
 
 import { Boton, Fila, Pantalla, Seccion, T, Tarjeta } from '../../src/componentes/ui';
@@ -31,7 +32,21 @@ function llamarEmergencias() {
 }
 
 export default function Inicio() {
-  const { sesion, ajustes, registros } = useApp();
+  const { sesion, ajustes, registros, reenviarPendientes } = useApp();
+  const [reenviando, setReenviando] = useState(false);
+  const pendientes = registros.filter((r) => r.enviado === false).length;
+
+  // Al abrir Inicio, intenta enviar lo que se quedó sin enviar
+  useEffect(() => {
+    if (sesion.remoto) reenviarPendientes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const reenviar = async () => {
+    setReenviando(true);
+    await reenviarPendientes();
+    setReenviando(false);
+  };
   const { c } = useTema();
   const cita = proximaCita();
   const avisos = calcularAvisos({ registros, ajustes, cita });
@@ -45,6 +60,19 @@ export default function Inicio() {
       titulo={sesion.subrol === 'cuidador' ? 'Hola' : `Hola, ${nombre}`}
       subtitulo={sesion.subrol === 'cuidador' ? `Cuidando de ${sesion.nombre} · ${fechaLarga(new Date())}` : fechaLarga(new Date())}
     >
+      {pendientes > 0 ? (
+        <Tarjeta style={{ borderWidth: 1.5, borderColor: c.semaforo.vigilar }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Ionicons name="cloud-offline" size={24} color={c.semaforo.vigilar} />
+            <T v="negrita" style={{ flex: 1 }}>
+              {pendientes === 1 ? '1 cuestionario sin enviar' : `${pendientes} cuestionarios sin enviar`}
+            </T>
+          </View>
+          <T v="pequeno" suave>No había conexión con el servidor cuando se rellenó.</T>
+          <Boton titulo={reenviando ? 'Enviando…' : 'Reintentar envío'} variante="secundario" onPress={reenviar} desactivado={reenviando} />
+        </Tarjeta>
+      ) : null}
+
       {pendiente ? (
         <Tarjeta style={{ backgroundColor: c.acento }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>

@@ -32,6 +32,7 @@ export default function PestanasProfesional() {
       <Tabs.Screen name="analisis" options={{ title: 'Modelo', tabBarIcon: icono('analytics') }} />
       <Tabs.Screen name="ajustes" options={{ title: 'Cuenta', tabBarIcon: icono('person-circle') }} />
       <Tabs.Screen name="paciente/[id]" options={{ href: null }} />
+      <Tabs.Screen name="nuevo-paciente" options={{ href: null }} />
     </Tabs>
   );
 }

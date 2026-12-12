@@ -1,19 +1,21 @@
 /**
- * Estado global de la app: sesión, ajustes, registros semanales, diario
- * y visitas nuevas. Se guarda en el dispositivo con AsyncStorage
- * (en el navegador usa localStorage).
+ * Estado global de la app: sesión, ajustes, cuestionarios, diario, visitas
+ * y pacientes de prueba (beta).
  *
- * DEMO: el inicio de sesión se comprueba contra CUENTAS_DEMO, sin servidor.
- * Una app real necesitaría un servidor con autenticación del hospital,
- * datos cifrados y cumplir el RGPD.
+ * - Los datos del dispositivo se guardan con AsyncStorage (en la web, localStorage).
+ * - Los pacientes beta (BETA-xxx) y sus cuestionarios se guardan en el servidor de
+ *   Python, para que el médico y el paciente puedan usar dispositivos distintos.
+ *
+ * DEMO: no hay autenticación real ni cifrado. No usar con pacientes reales.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { ACENTO_POR_DEFECTO, CUENTAS_DEMO, RECORDATORIO } from '../config/personalizar';
-import { buscarPaciente, registrosSemilla } from './demo';
+import { ACENTO_POR_DEFECTO, CUENTAS_DEMO, RECORDATORIO, SERVIDOR } from '../config/personalizar';
 import { programarRecordatorio } from '../utilidades/notificaciones';
+import { PACIENTES, registrosSemilla } from './demo';
+import * as api from './servidorApi';
 
 const CLAVES = {
   sesion: 'proxima:sesion',
@@ -31,6 +33,7 @@ export const AJUSTES_INICIALES = {
   recordatorioActivo: true,
 };
 
+const CODIGO_DEMO = CUENTAS_DEMO.paciente.codigo;
 const AppContext = createContext(null);
 
 async function leer(clave, porDefecto) {
@@ -48,13 +51,21 @@ function guardar(clave, valor) {
 
 const nuevoId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
+/** ¿Este registro (cuestionario o diario) es de ese paciente? Los antiguos, sin pacienteId, son del demo. */
+const esDe = (pacienteId) => (r) => (r.pacienteId ?? CODIGO_DEMO) === pacienteId;
+
 export function AppProvider({ children }) {
   const [cargando, setCargando] = useState(true);
   const [sesion, setSesion] = useState(null);
   const [ajustes, setAjustes] = useState(AJUSTES_INICIALES);
-  const [registros, setRegistros] = useState([]);   // cuestionarios semanales del paciente
-  const [diario, setDiario] = useState([]);
-  const [visitas, setVisitas] = useState({});       // visitas nuevas del profesional, por paciente
+  const [todosLosRegistros, setRegistros] = useState([]);  // cuestionarios guardados en este dispositivo
+  const [todoElDiario, setDiario] = useState([]);
+  const [visitas, setVisitas] = useState({});               // visitas nuevas del profesional, por paciente
+
+  // Pacientes beta del servidor (vista del médico)
+  const [pacientesBeta, setPacientesBeta] = useState([]);
+  const [registrosBeta, setRegistrosBeta] = useState({});
+  const [estadoServidor, setEstadoServidor] = useState({ ok: null, mensaje: '', actualizado: null });
 
   useEffect(() => {
     (async () => {
@@ -67,6 +78,19 @@ export function AppProvider({ children }) {
     })();
   }, []);
 
+  const actualizarRegistros = useCallback((cambio) => {
+    setRegistros((actuales) => {
+      const nuevos = cambio(actuales);
+      guardar(CLAVES.registros, nuevos);
+      return nuevos;
+    });
+  }, []);
+
+  const iniciarSesion = useCallback((nueva) => {
+    setSesion(nueva);
+    guardar(CLAVES.sesion, nueva);
+  }, []);
+
   // --- Sesión -------------------------------------------------------------
 
   const iniciarProfesional = useCallback((email, contrasena) => {
@@ -74,35 +98,41 @@ export function AppProvider({ children }) {
     if (email.trim().toLowerCase() !== demo.email || contrasena !== demo.contrasena) {
       return { ok: false, error: 'Correo o contraseña incorrectos' };
     }
-    const nueva = { rol: 'profesional', nombre: demo.nombre, email: demo.email };
-    setSesion(nueva);
-    guardar(CLAVES.sesion, nueva);
+    iniciarSesion({ rol: 'profesional', nombre: demo.nombre, email: demo.email });
     return { ok: true };
-  }, []);
+  }, [iniciarSesion]);
 
-  const iniciarPaciente = useCallback((codigo, pin, subrol) => {
-    const demo = CUENTAS_DEMO.paciente;
-    const paciente = buscarPaciente(codigo.trim().toUpperCase());
-    if (!paciente || codigo.trim().toUpperCase() !== demo.codigo || pin !== demo.pin) {
-      return { ok: false, error: 'Código de paciente o PIN incorrectos' };
-    }
-    const nueva = { rol: 'paciente', subrol, pacienteId: paciente.id, nombre: paciente.nombre };
-    setSesion(nueva);
-    guardar(CLAVES.sesion, nueva);
-
-    // Primera vez: registros de ejemplo para que la app no esté vacía
-    setRegistros((actuales) => {
-      if (actuales.length) return actuales;
-      const semilla = registrosSemilla();
-      guardar(CLAVES.registros, semilla);
-      return semilla;
-    });
-    programarRecordatorio({
+  /** Paciente o cuidador. El de demo entra sin servidor; los BETA-xxx, con el servidor. */
+  const iniciarPaciente = useCallback(async (codigo, pin, subrol) => {
+    const codigoLimpio = codigo.trim().toUpperCase();
+    const recordatorio = () => programarRecordatorio({
       dia: ajustes.recordatorioDia, hora: RECORDATORIO.hora,
       minuto: RECORDATORIO.minuto, activo: ajustes.recordatorioActivo,
     });
-    return { ok: true };
-  }, [ajustes.recordatorioDia, ajustes.recordatorioActivo]);
+
+    if (codigoLimpio === CODIGO_DEMO) {
+      if (pin !== CUENTAS_DEMO.paciente.pin) return { ok: false, error: 'Código de paciente o PIN incorrectos' };
+      const paciente = PACIENTES.find((p) => p.id === CODIGO_DEMO);
+      iniciarSesion({ rol: 'paciente', subrol, pacienteId: paciente.id, nombre: paciente.nombre });
+      // Primera vez: cuestionarios de ejemplo para que no empiece vacío
+      actualizarRegistros((actuales) => (actuales.some(esDe(CODIGO_DEMO)) ? actuales : [...actuales, ...registrosSemilla()]));
+      recordatorio();
+      return { ok: true };
+    }
+
+    if (!SERVIDOR.compartirPacientes) return { ok: false, error: 'Código de paciente o PIN incorrectos' };
+    try {
+      const p = await api.loginPaciente(codigoLimpio, pin);
+      iniciarSesion({
+        rol: 'paciente', subrol, pacienteId: p.id, nombre: p.nombre,
+        remoto: true, pesoInicial: p.pesoInicial ?? null,
+      });
+      recordatorio();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }, [ajustes.recordatorioDia, ajustes.recordatorioActivo, iniciarSesion, actualizarRegistros]);
 
   const cerrarSesion = useCallback(() => {
     setSesion(null);
@@ -125,24 +155,49 @@ export function AppProvider({ children }) {
     });
   }, [sesion]);
 
-  // --- Datos --------------------------------------------------------------
+  // --- Cuestionarios del paciente ------------------------------------------
 
-  const anadirRegistro = useCallback(({ respuestas, q5b, peso }) => {
+  /** Guarda el cuestionario en el dispositivo y, si es un paciente beta, lo envía al servidor. */
+  const anadirRegistro = useCallback(async ({ respuestas, q5b, peso }) => {
     const registro = {
-      id: nuevoId(), fecha: new Date().toISOString(),
+      id: nuevoId(), fecha: new Date().toISOString(), pacienteId: sesion?.pacienteId,
       autor: sesion?.subrol ?? 'paciente', respuestas, q5b, peso,
+      enviado: !sesion?.remoto,
     };
-    setRegistros((actuales) => {
-      const nuevos = [...actuales, registro];
-      guardar(CLAVES.registros, nuevos);
-      return nuevos;
-    });
-    return registro;
-  }, [sesion]);
+    actualizarRegistros((actuales) => [...actuales, registro]);
+
+    if (!sesion?.remoto) return { registro, enviado: true };
+    try {
+      await api.enviarRegistro(sesion.pacienteId, registro);
+      actualizarRegistros((actuales) => actuales.map((r) => (r.id === registro.id ? { ...r, enviado: true } : r)));
+      return { registro, enviado: true };
+    } catch (error) {
+      return { registro, enviado: false, error: error.message };
+    }
+  }, [sesion, actualizarRegistros]);
+
+  /** Vuelve a enviar los cuestionarios que no llegaron al servidor. */
+  const reenviarPendientes = useCallback(async () => {
+    if (!sesion?.remoto) return 0;
+    const pendientes = todosLosRegistros.filter((r) => esDe(sesion.pacienteId)(r) && r.enviado === false);
+    let enviados = 0;
+    for (const r of pendientes) {
+      try {
+        await api.enviarRegistro(sesion.pacienteId, r);
+        actualizarRegistros((actuales) => actuales.map((x) => (x.id === r.id ? { ...x, enviado: true } : x)));
+        enviados++;
+      } catch {
+        break; // si falla uno, el servidor sigue sin responder
+      }
+    }
+    return enviados;
+  }, [sesion, todosLosRegistros, actualizarRegistros]);
+
+  // --- Diario -------------------------------------------------------------
 
   const anadirDiario = useCallback(({ texto, sintomas, animo }) => {
     const entrada = {
-      id: nuevoId(), fecha: new Date().toISOString(),
+      id: nuevoId(), fecha: new Date().toISOString(), pacienteId: sesion?.pacienteId,
       autor: sesion?.subrol ?? 'paciente', texto, sintomas, animo,
     };
     setDiario((actuales) => {
@@ -160,6 +215,8 @@ export function AppProvider({ children }) {
     });
   }, []);
 
+  // --- Vista del profesional --------------------------------------------------
+
   const anadirVisita = useCallback((pacienteId, visita) => {
     setVisitas((actuales) => {
       const nuevas = { ...actuales, [pacienteId]: [...(actuales[pacienteId] ?? []), { id: nuevoId(), ...visita }] };
@@ -167,6 +224,42 @@ export function AppProvider({ children }) {
       return nuevas;
     });
   }, []);
+
+  /** Descarga del servidor los pacientes beta y sus cuestionarios. */
+  const cargarPacientesBeta = useCallback(async () => {
+    if (!SERVIDOR.compartirPacientes) return;
+    try {
+      const lista = await api.listarPacientes();
+      setPacientesBeta(lista.map(api.aPacienteApp));
+      setRegistrosBeta(Object.fromEntries(lista.map((p) => [p.id, p.registros ?? []])));
+      setEstadoServidor({ ok: true, mensaje: '', actualizado: new Date().toISOString() });
+    } catch (error) {
+      setEstadoServidor((e) => ({ ...e, ok: false, mensaje: error.message }));
+    }
+  }, []);
+
+  const crearPacienteBeta = useCallback(async (datos) => {
+    const paciente = api.aPacienteApp(await api.crearPaciente(datos));
+    await cargarPacientesBeta();
+    return paciente;
+  }, [cargarPacientesBeta]);
+
+  const borrarPacienteBeta = useCallback(async (id) => {
+    await api.borrarPaciente(id);
+    await cargarPacientesBeta();
+  }, [cargarPacientesBeta]);
+
+  const todosLosPacientes = useMemo(() => [...PACIENTES, ...pacientesBeta], [pacientesBeta]);
+
+  const buscarPaciente = useCallback((id) => todosLosPacientes.find((p) => p.id === id), [todosLosPacientes]);
+
+  /** Cuestionarios de casa de un paciente: los beta vienen del servidor; el demo, del dispositivo. */
+  const registrosDePaciente = useCallback((id) => {
+    if (registrosBeta[id]) return registrosBeta[id];
+    return todosLosRegistros.filter(esDe(id));
+  }, [registrosBeta, todosLosRegistros]);
+
+  // --- Borrar todo ------------------------------------------------------------
 
   /** Borra todos los datos guardados en este dispositivo (útil para la demo). */
   const borrarTodo = useCallback(async () => {
@@ -178,13 +271,30 @@ export function AppProvider({ children }) {
     setVisitas({});
   }, []);
 
+  // El paciente/cuidador solo ve lo suyo
+  const esPaciente = sesion?.rol === 'paciente';
+  const registros = useMemo(
+    () => (esPaciente ? todosLosRegistros.filter(esDe(sesion.pacienteId)) : todosLosRegistros),
+    [esPaciente, sesion, todosLosRegistros],
+  );
+  const diario = useMemo(
+    () => (esPaciente ? todoElDiario.filter(esDe(sesion.pacienteId)) : todoElDiario),
+    [esPaciente, sesion, todoElDiario],
+  );
+
   const valor = useMemo(() => ({
-    cargando, sesion, ajustes, registros, diario, visitas,
+    cargando, sesion, ajustes, registros, todosLosRegistros, diario, visitas,
+    pacientesBeta, estadoServidor, todosLosPacientes,
     iniciarProfesional, iniciarPaciente, cerrarSesion, cambiarAjustes,
-    anadirRegistro, anadirDiario, borrarDiario, anadirVisita, borrarTodo,
-  }), [cargando, sesion, ajustes, registros, diario, visitas, iniciarProfesional,
-    iniciarPaciente, cerrarSesion, cambiarAjustes, anadirRegistro, anadirDiario,
-    borrarDiario, anadirVisita, borrarTodo]);
+    anadirRegistro, reenviarPendientes, anadirDiario, borrarDiario, anadirVisita,
+    cargarPacientesBeta, crearPacienteBeta, borrarPacienteBeta, buscarPaciente, registrosDePaciente,
+    borrarTodo,
+  }), [cargando, sesion, ajustes, registros, todosLosRegistros, diario, visitas,
+    pacientesBeta, estadoServidor, todosLosPacientes,
+    iniciarProfesional, iniciarPaciente, cerrarSesion, cambiarAjustes,
+    anadirRegistro, reenviarPendientes, anadirDiario, borrarDiario, anadirVisita,
+    cargarPacientesBeta, crearPacienteBeta, borrarPacienteBeta, buscarPaciente, registrosDePaciente,
+    borrarTodo]);
 
   return <AppContext.Provider value={valor}>{children}</AppContext.Provider>;
 }

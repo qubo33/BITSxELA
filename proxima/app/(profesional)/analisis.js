@@ -11,9 +11,8 @@ import { colorNivel, pct } from '../../src/componentes/TarjetaRiesgo';
 import { Fila, Pantalla, Seccion, T, Tarjeta } from '../../src/componentes/ui';
 import { MODELO } from '../../src/config/personalizar';
 import { useApp } from '../../src/datos/AppContext';
-import { PACIENTES } from '../../src/datos/demo';
 import { historialPaciente } from '../../src/datos/historial';
-import { INFO_MODELO, nivel } from '../../src/modelo/riesgo';
+import { comprobarModeloQ3, INFO_MODELO, INFO_MODELO_Q3, nivel } from '../../src/modelo/riesgo';
 import { useTema } from '../../src/tema/useTema';
 
 const NOMBRES = {
@@ -26,6 +25,10 @@ const NOMBRES = {
   edad: 'Edad',
   inicio_bulbar: 'Inicio bulbar',
   mes_landmark: 'Mes de la visita',
+  q3_hoy: 'Pregunta 3 hoy',
+  dias_en_ensayo: 'Días de seguimiento',
+  dias_hasta_siguiente: 'Días hasta la predicción',
+  bajada_previa: 'Bajada de Q3 desde la visita anterior',
 };
 
 function Barra({ etiqueta, valor, color }) {
@@ -44,11 +47,18 @@ function Barra({ etiqueta, valor, color }) {
 }
 
 export default function Analisis() {
-  const { visitas, registros } = useApp();
+  const { visitas, todosLosPacientes, registrosDePaciente } = useApp();
   const { c } = useTema();
   const m = INFO_MODELO.metricas ?? {};
+  const q3 = INFO_MODELO_Q3;
+  const mq3 = q3.metricas ?? {};
+  const prueba = comprobarModeloQ3();
+  const coincide = prueba && prueba.diferenciaMaxima < 1e-6;
+  const porcentaje = (x) => (x === null || x === undefined ? '—' : `${Math.round(x * 100)} %`);
 
-  const ultimas = useMemo(() => PACIENTES.map((p) => ({ p, e: historialPaciente(p, visitas, registros).ultima.evaluacion })), [visitas, registros]);
+  const ultimas = useMemo(() => todosLosPacientes
+    .map((p) => ({ p, e: historialPaciente(p, visitas, registrosDePaciente(p.id)).actual }))
+    .filter(({ e }) => e), [todosLosPacientes, visitas, registrosDePaciente]);
 
   const coeficientes = (modelo, titulo) => (
     <Seccion titulo={titulo}>
@@ -61,7 +71,12 @@ export default function Analisis() {
   );
 
   return (
-    <Pantalla titulo="Modelo" subtitulo={`Regresión logística por landmarks · horizonte ${MODELO.horizonteMeses} meses`}>
+    <Pantalla
+      titulo="Modelo"
+      subtitulo={MODELO.usarModeloQ3
+        ? `Sonda: logística ordinal de la deglución · VNI: logística · horizonte ${MODELO.horizonteMeses} meses`
+        : `Regresión logística por landmarks · horizonte ${MODELO.horizonteMeses} meses`}
+    >
       {INFO_MODELO.esEjemplo ? (
         <Tarjeta style={{ borderWidth: 1.5, borderColor: c.semaforo.vigilar }}>
           <T v="negrita">Coeficientes de ejemplo</T>
@@ -91,7 +106,39 @@ export default function Analisis() {
         ))}
       </Tarjeta>
 
-      {coeficientes(INFO_MODELO.sonda, 'Coeficientes · sonda')}
+      {MODELO.usarModeloQ3 ? (
+        <>
+          <Seccion
+            titulo="Sonda · modelo ordinal de la deglución (Q3)"
+            pie={`Predice el nivel de la pregunta 3 en la próxima visita. Riesgo de sonda = P(Q3 ≤ ${q3.umbral_sonda}).${q3.esEjemplo ? ' Coeficientes de ejemplo: se sustituyen al ejecutar modelos/modelo_ordinal.py.' : ''}`}
+          >
+            {q3.pistas.map((k) => (
+              <Fila key={k} titulo={NOMBRES[k] ?? k} chevron={false}
+                derecha={<T v="negrita" color={q3.coeficientes[k] > 0 ? c.semaforo.bajo : c.semaforo.actuar}>{q3.coeficientes[k] > 0 ? '+' : ''}{q3.coeficientes[k].toFixed(4)}</T>} />
+            ))}
+            <Fila titulo="Umbrales entre niveles" detalle={q3.umbrales.map((u) => u.toFixed(3)).join('  ·  ')} chevron={false} ultimo />
+          </Seccion>
+
+          <Seccion titulo="Validación del modelo de la deglución" pie="Con pacientes que el modelo no vio al entrenar.">
+            <Fila titulo="Acierta el nivel exacto de Q3" chevron={false} derecha={<T v="negrita">{porcentaje(mq3.acierto_nivel_exacto)}</T>} />
+            <Fila titulo="Regla simple «igual que hoy»" chevron={false} derecha={<T v="negrita">{porcentaje(mq3.acierto_regla_simple)}</T>} />
+            <Fila
+              titulo="Alarma de sonda (> 50 %)"
+              detalle={mq3.alarma_sonda
+                ? `Bien avisados ${mq3.alarma_sonda.bien_avisado} · falsas alarmas ${mq3.alarma_sonda.falsa_alarma} · se escapan ${mq3.alarma_sonda.no_avisado} · bien tranquilos ${mq3.alarma_sonda.bien_tranquilo}`
+                : 'Se rellena al ejecutar el script'}
+              chevron={false}
+            />
+            <Fila
+              titulo="La app calcula lo mismo que Python"
+              detalle={prueba ? `Diferencia máxima: ${prueba.diferenciaMaxima.toExponential(1)}` : 'Sin ejemplo de prueba'}
+              chevron={false}
+              ultimo
+              derecha={<T v="negrita" color={coincide ? c.semaforo.bajo : c.semaforo.actuar}>{coincide ? '✓ Sí' : '✗ No'}</T>}
+            />
+          </Seccion>
+        </>
+      ) : coeficientes(INFO_MODELO.sonda, 'Coeficientes · sonda')}
       {coeficientes(INFO_MODELO.vni, 'Coeficientes · VNI')}
 
       <Seccion titulo="Cómo se lee">
