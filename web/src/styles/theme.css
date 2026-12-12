@@ -1,0 +1,24 @@
+/* TIPOGRAFÍA: pon aquí los nombres de tus fuentes.
+   Y cambia el <link> de Google Fonts en src/layouts/Base.astro. */
+:root {
+  --font-display: 'Inter Tight', system-ui, sans-serif;  /* titulares */
+  --font-body: 'Inter', system-ui, sans-serif;           /* texto */
+  --display-weight: 800;
+  --display-tracking: -.045em;
+
+  /* COLORES (tema claro) */
+  --bg: #fafaf8;
+  --fg: #0e0e10;
+  --muted: #6b6b72;
+  --line: #e6e5e1;
+  --card: #f1f0ec;
+  --accent: #ff3d81;     /* el color de marca */
+  --on-accent: #ffffff;
+
+  --radius: 22px;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+}
+:root[data-theme='dark'] {
+  --bg: #0b0b0c; --fg: #f4f4f2; --muted: #9a9aa2;
+  --line: #232326; --card: #151517; --accent: #ff5c97;
+}
