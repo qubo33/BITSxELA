@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "paciente_id": "ELA-001",
+  "generado": "2026-12-12T12:00:00",
+  "version_modelo": "ejemplo-0.1",
+  "riesgo": {
+    "sonda": 0.68,
+    "vni": 0.04,
+    "nivel": "actuar",
+    "mensaje": "Lo más probable es que primero falle la comida: buen momento para hablar de la sonda",
+    "ya_sonda": false,
+    "ya_vni": false
+  },
+  "resumen": [
+    "La subescala bulbar ha bajado 4 puntos en 9 meses.",
+    "El peso ha bajado un 9 % desde la primera visita.",
+    "La FVC se mantiene por encima del 50 %."
+  ],
+  "graficas": [
+    {
+      "titulo": "Subescala bulbar",
+      "unidad": "puntos",
+      "y_min": 0,
+      "y_max": 12,
+      "umbral": null,
+      "series": [
+        {
+          "nombre": "Bulbar",
+          "puntos": [
+            { "x": 0, "y": 12, "etiqueta": "m0" },
+            { "x": 3, "y": 10, "etiqueta": "m3" },
+            { "x": 6, "y": 9, "etiqueta": "m6" },
+            { "x": 9, "y": 8, "etiqueta": "m9" }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Peso perdido",
+      "unidad": "%",
+      "y_min": 0,
+      "y_max": 15,
+      "umbral": 10,
+      "series": [
+        {
+          "nombre": "Peso perdido",
+          "puntos": [
+            { "x": 0, "y": 0, "etiqueta": "m0" },
+            { "x": 3, "y": 3, "etiqueta": "m3" },
+            { "x": 6, "y": 6, "etiqueta": "m6" },
+            { "x": 9, "y": 9, "etiqueta": "m9" }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Riesgo a 6 meses",
+      "unidad": "%",
+      "y_min": 0,
+      "y_max": 100,
+      "umbral": null,
+      "series": [
+        {
+          "nombre": "Sonda",
+          "puntos": [
+            { "x": 0, "y": 8, "etiqueta": "m0" },
+            { "x": 3, "y": 20, "etiqueta": "m3" },
+            { "x": 6, "y": 45, "etiqueta": "m6" },
+            { "x": 9, "y": 68, "etiqueta": "m9" }
+          ]
+        },
+        {
+          "nombre": "VNI",
+          "puntos": [
+            { "x": 0, "y": 0, "etiqueta": "m0" },
+            { "x": 3, "y": 1, "etiqueta": "m3" },
+            { "x": 6, "y": 2, "etiqueta": "m6" },
+            { "x": 9, "y": 4, "etiqueta": "m9" }
+          ]
+        }
+      ]
+    }
+  ]
+}
