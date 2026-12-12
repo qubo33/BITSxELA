@@ -1,8 +1,8 @@
 {
-  "nota": "MODELO DE EJEMPLO. Se sustituye al ejecutar modelos/modelo_ordinal.py (lo genera solo). No editar a mano.",
-  "esEjemplo": true,
+  "nota": "Generado por modelos/modelo_ordinal.py. No editar a mano: volver a ejecutar el script.",
+  "esEjemplo": false,
   "tipo": "logistica_ordinal",
-  "generado": null,
+  "generado": "2026-12-12T22:00:19",
   "variable": "q3",
   "descripcion": "Nivel de la pregunta 3 (tragar) en la próxima visita",
   "umbral_sonda": 1,
@@ -20,39 +20,44 @@
     "bajada_previa"
   ],
   "coeficientes": {
-    "q3_hoy": 2.0,
-    "dias_en_ensayo": -0.001,
-    "dias_hasta_siguiente": -0.006,
-    "bajada_previa": -0.5
+    "q3_hoy": 3.943859976683908,
+    "dias_en_ensayo": -0.0005201903414982285,
+    "dias_hasta_siguiente": -0.009701288695546387,
+    "bajada_previa": 1.273211455742646
   },
   "umbrales": [
-    0.68,
-    2.34,
-    4.18,
-    6.67
+    4.517201056026483,
+    5.964358086361688,
+    9.754270833673827,
+    13.232174857567244
   ],
   "dias_maximos": 365,
   "metricas": {
-    "pacientes_entreno": null,
-    "pacientes_prueba": null,
-    "ejemplos_prueba": null,
-    "acierto_nivel_exacto": null,
-    "acierto_regla_simple": null,
-    "alarma_sonda": null
+    "pacientes_entreno": 6904,
+    "pacientes_prueba": 1726,
+    "ejemplos_prueba": 13414,
+    "acierto_nivel_exacto": 0.82,
+    "acierto_regla_simple": 0.821,
+    "alarma_sonda": {
+      "bien_avisado": 3,
+      "falsa_alarma": 8,
+      "no_avisado": 272,
+      "bien_tranquilo": 13131
+    }
   },
   "ejemplo_prueba": {
     "pistas": {
-      "q3_hoy": 3.0,
-      "dias_en_ensayo": 180.0,
-      "dias_hasta_siguiente": 90.0,
-      "bajada_previa": 1.0
+      "q3_hoy": 4.0,
+      "dias_en_ensayo": 0.0,
+      "dias_hasta_siguiente": 57.0,
+      "bajada_previa": 0.0
     },
     "probabilidades": {
-      "0": 0.01630249937144093,
-      "1": 0.06387041280137136,
-      "2": 0.27417078160139213,
-      "3": 0.5144118367872721,
-      "4": 0.13124446943852341
+      "0": 2.2426038944401257e-05,
+      "1": 7.290036773337405e-05,
+      "2": 0.004105787467308346,
+      "3": 0.11602490282927627,
+      "4": 0.8797739832967376
     }
   }
 }
