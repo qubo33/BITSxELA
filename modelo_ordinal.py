@@ -21,7 +21,7 @@ COL_Q3 = "Q3_Swallowing"
 COL_Q5B = "Q5b_Cutting_with_Gastrostomy"
 COL_DIAS = "ALSFRS_Delta"
 
-UMBRAL_SONDA = 1             # Q3 <= 2  ->  indicación de sonda
+UMBRAL_SONDA = 2             # Q3 <= 2  ->  indicación de sonda
 
 
 # ---------------------------------------------------------------------
@@ -50,13 +50,13 @@ print("Pacientes leídos:", len(visitas))
 #                 visita y cuánto bajó Q3 desde la visita anterior.
 #    Respuesta (y): Q3 en la próxima visita.
 # ---------------------------------------------------------------------
-NOMBRES_PISTAS = ["q3_hoy", "dias_en_ensayo", "dias_hasta_siguiente", "bajada_previa"]
+NOMBRES_PISTAS = ["q3_hoy", "dias_en_ensayo", "dias_hasta_siguiente", "bajada_previa","velocidad"]
 
 
-def pistas(q3_hoy, dia_hoy, dias_hasta, q3_anterior):
+def pistas(q3_hoy, dia_hoy, dias_hasta, q3_anterior, velocidad):
     """Devuelve la lista de pistas de una visita, en el mismo orden siempre."""
     bajada = q3_anterior - q3_hoy          # cuántos puntos bajó desde la visita anterior
-    return [q3_hoy, dia_hoy, dias_hasta, bajada]
+    return [q3_hoy, dia_hoy, dias_hasta, bajada, velocidad]
 
 
 ejemplos = {}     # { paciente: [ (pistas, q3_siguiente), ... ] }
@@ -82,7 +82,14 @@ for paciente in visitas:
         else:
             q3_anterior = lista[i - 1][1]
 
-        x = pistas(q3_hoy, dia_hoy, dias_hasta, q3_anterior)
+        dia_primera, q3_primera, _ = lista[0]
+        meses = (dia_hoy - dia_primera) / 30.44
+        if meses > 0:
+            velocidad = (q3_primera - q3_hoy) / meses
+        else:
+            velocidad = 0
+
+        x = pistas(q3_hoy, dia_hoy, dias_hasta, q3_anterior, velocidad)
         ejemplos[paciente].append((x, q3_sig))
 
 
@@ -190,14 +197,14 @@ if paciente is None:
     print("\nNo hay ningún paciente de prueba con 3 o más visitas útiles.")
 else:
     x_ultimo = ejemplos[paciente][-1][0]     # pistas de su última visita útil
-    q3_hoy, dia_hoy, _, _ = x_ultimo
-    q3_anterior = q3_hoy + x_ultimo[3]
+    q3_hoy, dia_hoy, _, bajada, velocidad = x_ultimo
+    q3_anterior = q3_hoy + bajada
 
     horizontes = [30, 60, 90, 180, 270, 365]
     p_sonda = []
     print(f"\n=== PACIENTE {paciente} (Q3 hoy = {q3_hoy}, día {dia_hoy:.0f}) ===")
     for dias in horizontes:
-        probs = probabilidades(pistas(q3_hoy, dia_hoy, dias, q3_anterior))
+        probs = probabilidades(pistas(q3_hoy, dia_hoy, dias, q3_anterior,velocidad))
         p_sonda.append(100 * prob_igual_o_menor(probs, UMBRAL_SONDA))
         print(f"  dentro de {dias:3d} días:  P(Q3 <= 2) = {p_sonda[-1]:5.1f} %   ")
 
