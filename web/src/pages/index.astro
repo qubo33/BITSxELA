@@ -1,11 +1,18 @@
 ---
-import Welcome from '../components/Welcome.astro';
-import Layout from '../layouts/Layout.astro';
-
-// Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
-// Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
+import { url } from '../config';
 ---
-
-<Layout>
-	<Welcome />
-</Layout>
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>sila.logs</title>
+    <noscript><meta http-equiv="refresh" content={`0; url=${url('/es/')}`} /></noscript>
+    <script is:inline define:vars={{ ca: url('/ca/'), es: url('/es/'), en: url('/en/') }}>
+      const pref = localStorage.getItem('lang') || (navigator.language || '').slice(0, 2);
+      location.replace(pref === 'ca' ? ca : pref === 'en' ? en : es);
+    </script>
+  </head>
+  <body>
+    <a href={url('/es/')}>Español</a> <a href={url('/ca/')}>Català</a> <a href={url('/en/')}>English</a>
+  </body>
+</html>
