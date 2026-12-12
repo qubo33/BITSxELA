@@ -57,10 +57,10 @@ export const T = {
     blog: 'Log',
     latest: 'Latest posts',
     all: 'See all',
-    blogDesc: 'What I learn, what I film and what I think.',
+    blogDesc: 'Us and the hackathon.',
     back: 'Back to the blog',
     empty: 'There are no posts in this language yet.',
     theme: 'Theme',
-    write: 'Get in touch',
+    write: 'There is nothing yet',
   },
 } as const;
