@@ -1,8 +1,8 @@
 import csv
 
-import csv
+file_path = "C:/Users/nqubo/OneDrive/Escritorio/UNI/Bioinformàtica/BITSxELA/dades_analisis.ods"
 
-with open("dades_analisis.csv", "r") as f:
-    data = csv.DictReader(f)
+with open(file_path) as inp:
+    data = csv.DictReader(inp)
     for row in data:
         print(row)
