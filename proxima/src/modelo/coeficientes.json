@@ -1,0 +1,34 @@
+{
+  "nota": "COEFICIENTES DE EJEMPLO. Sustituidlos por los del programa de estadística (regresión logística por landmarks). Los nombres de las variables deben coincidir con los de src/modelo/riesgo.js.",
+  "esEjemplo": true,
+  "horizonte_meses": 6,
+  "sonda": {
+    "intercepto": 0.8,
+    "coeficientes": {
+      "bulbar_sin_q3": -0.42,
+      "velocidad_bulbar": 2.2,
+      "pct_peso_perdido": 0.14,
+      "fvc_pct": -0.012,
+      "edad": 0.01,
+      "inicio_bulbar": 0.6,
+      "mes_landmark": 0.01
+    }
+  },
+  "vni": {
+    "intercepto": 6.2,
+    "coeficientes": {
+      "resp_sin_q12": -0.6,
+      "velocidad_total": 1.2,
+      "fvc_pct": -0.085,
+      "pct_peso_perdido": 0.03,
+      "edad": 0.01,
+      "inicio_bulbar": 0.2,
+      "mes_landmark": 0.01
+    }
+  },
+  "metricas": {
+    "indice_c_sonda": null,
+    "indice_c_vni": null,
+    "n_pacientes": null
+  }
+}

@@ -152,7 +152,7 @@ export const MODELO = {
 export const SERVIDOR = {
   url: 'http://localhost:8000',
   ruta: '/analizar',
-  usarEjemplo: true,
+  usarEjemplo: false,
   tiempoMaximoMs: 10000,
 };
 
