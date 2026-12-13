@@ -225,3 +225,6 @@ __marimo__/
 #datasets
 datasets/
 .~lock*
+
+#ficher csv
+copiaALSFRS.csv
