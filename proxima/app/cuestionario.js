@@ -71,7 +71,7 @@ export default function Cuestionario() {
         mes: numero(mes) ?? 0, peso: numero(peso), fvc: numero(fvc),
       };
       anadirVisita(paciente.id, visita);
-      const evaluacion = evaluarVisita(visita, paciente, visitasPaciente[0]?.peso ?? paciente.pesoInicial ?? visita.peso, ultimaVisita ?? null);
+      const evaluacion = evaluarVisita(visita, paciente, visitasPaciente[0]?.peso ?? paciente.pesoInicial ?? visita.peso, ultimaVisita ?? null, visitasPaciente[0] ?? null);
       setResultado({ s: subescalas(respuestas), evaluacion });
     } else {
       setResultado({ s: subescalas(respuestas) });

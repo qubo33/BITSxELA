@@ -84,14 +84,14 @@ export function registrosSemilla(hoy = new Date()) {
   for (let semana = 5; semana >= 1; semana--) {
     const fecha = sumarDias(lunes, -7 * semana + 1);
     fecha.setHours(11, 0, 0, 0);
-    const bajada = semana <= 2 ? 1 : 0; // en las últimas semanas baja un poco al tragar
+    const bajada = semana <= 2 ? 1 : 0; // en las últimas semanas empeora un poco el habla
     registros.push({
       id: `semilla-${semana}`,
       pacienteId: paciente.id,
       enviado: true,
       fecha: fecha.toISOString(),
       autor: semana % 2 ? 'paciente' : 'cuidador',
-      respuestas: { ...ultima.respuestas, q3: Math.max(0, ultima.respuestas.q3 - bajada) },
+      respuestas: { ...ultima.respuestas, q1: Math.max(0, ultima.respuestas.q1 - bajada) },
       q5b: 0,
       peso: Math.round((ultima.peso - (5 - semana) * 0.3) * 10) / 10,
     });

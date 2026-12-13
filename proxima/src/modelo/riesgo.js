@@ -58,33 +58,86 @@ export function probabilidadSondaQ3(probabilidades, modelo = MODELO_Q3) {
 }
 
 /**
- * Pistas del modelo de Noah para una visita.
- * - q3_hoy: pregunta 3 de esta visita
- * - dias_en_ensayo: días desde la primera visita de seguimiento
- *   (en PRO-ACT, días desde la entrada en el ensayo)
- * - dias_hasta_siguiente: horizonte de la predicción, en días
- * - bajada_previa: puntos que bajó Q3 desde la visita anterior (0 si no hay)
+ * TODOS los factores que la app sabe calcular para el modelo de Noah.
+ * El modelo usa solo los que aparecen en "pistas" de modelo_q3.json.
+ *
+ * >>> AÑADIR AQUÍ LOS FACTORES NUEVOS <<<
+ * Cada factor: el MISMO nombre que en NOMBRES_PISTAS del script de Python
+ * y la MISMA fórmula que en su función pistas().
+ *
+ * Datos disponibles:
+ *   visita    -> la visita de hoy: respuestas (q1..q12), peso, fvc, mes, diasSeguimiento
+ *   anterior  -> la visita o cuestionario anterior (o null)
+ *   primera   -> la primera visita del paciente (o null)
+ *   paciente  -> edad, inicioBulbar, mesesPrevios, pesoInicial, fvcInicial
+ *   horizonteDias -> días hasta la predicción
  */
-export function pistasQ3(visita, anterior, horizonteDias) {
-  const q3 = visita.respuestas?.q3;
-  const diasSeguimiento = visita.diasSeguimiento ?? (visita.mes ?? 0) * DIAS_POR_MES;
+function calcularFactores({ visita, anterior, primera, paciente, horizonteDias }) {
+  const r = visita.respuestas ?? {};
+  const q3 = r.q3;
+  const diasHoy = diasDeSeguimiento(visita);
+  const diasPrimera = primera ? diasDeSeguimiento(primera) : diasHoy;
+  const q3Primera = primera?.respuestas?.q3 ?? q3;
   const q3Anterior = anterior?.respuestas?.q3 ?? q3;
+  const mesesDesdePrimera = (diasHoy - diasPrimera) / DIAS_POR_MES;
+
   return {
+    // --- Pistas del modelo de Noah (modelo_presentacion.py) ---
     q3_hoy: q3,
-    dias_en_ensayo: diasSeguimiento,
+    dias_en_ensayo: diasHoy,                         // días desde la primera visita de seguimiento
     dias_hasta_siguiente: Math.min(horizonteDias, MODELO_Q3.dias_maximos ?? 365),
-    bajada_previa: q3Anterior - q3,
+    bajada_previa: q3Anterior - q3,                  // puntos que bajó Q3 desde la visita anterior
+    velocidad: mesesDesdePrimera > 0 ? (q3Primera - q3) / mesesDesdePrimera : 0, // puntos de Q3 perdidos al mes
+    q1_hoy: r.q1,                                    // habla
+    q2_hoy: r.q2,                                    // saliva
+
+    // --- Otros factores ya preparados, por si el modelo los usa más adelante ---
+    edad: paciente?.edad,
+    inicio_bulbar: paciente?.inicioBulbar,
+    meses_desde_sintomas: (paciente?.mesesPrevios ?? 0) + diasHoy / DIAS_POR_MES,
+    peso_hoy: visita.peso,
+    fvc_hoy: visita.fvc,
+    q10_hoy: r.q10, q11_hoy: r.q11, q12_hoy: r.q12,
   };
 }
 
-/** Riesgo de sonda (0-1) dentro de horizonteDias con el modelo de Noah. */
-export function riesgoSondaQ3(visita, anterior, horizonteDias = MODELO.horizonteMeses * DIAS_POR_MES) {
-  return probabilidadSondaQ3(probabilidadesQ3(pistasQ3(visita, anterior, horizonteDias)));
+function diasDeSeguimiento(visita) {
+  return visita.diasSeguimiento ?? (visita.mes ?? 0) * DIAS_POR_MES;
 }
 
-/** Curva para la ficha: [{ dias, riesgo }] en los horizontes de MODELO.horizontesCurvaDias. */
-export function curvaSonda(visita, anterior) {
-  return MODELO.horizontesCurvaDias.map((dias) => ({ dias, riesgo: riesgoSondaQ3(visita, anterior, dias) }));
+/** Pistas del modelo de Noah para una visita (solo las que el modelo usa). */
+export function pistasQ3(contexto) {
+  const factores = calcularFactores(contexto);
+  const pistas = {};
+  for (const nombre of MODELO_Q3.pistas) {
+    if (!(nombre in factores)) {
+      console.warn(`El modelo usa la pista "${nombre}", pero la app no sabe calcularla. Añádela en calcularFactores (src/modelo/riesgo.js).`);
+    }
+    pistas[nombre] = factores[nombre];
+  }
+  return pistas;
+}
+
+/** Deglución esperada: media de los niveles de Q3 ponderada por su probabilidad. */
+export function q3Esperado(probabilidades) {
+  if (!probabilidades) return null;
+  return Object.entries(probabilidades).reduce((suma, [nivel, p]) => suma + Number(nivel) * p, 0);
+}
+
+/** Riesgo de sonda (0-1) dentro de horizonteDias con el modelo de Noah. */
+export function riesgoSondaQ3(contexto, horizonteDias = MODELO.horizonteMeses * DIAS_POR_MES) {
+  return probabilidadSondaQ3(probabilidadesQ3(pistasQ3({ ...contexto, horizonteDias })));
+}
+
+/**
+ * Curva para la ficha, en los horizontes de MODELO.horizontesCurvaDias:
+ * [{ dias, riesgo, q3Esperado }]
+ */
+export function curvaSonda(contexto) {
+  return MODELO.horizontesCurvaDias.map((dias) => {
+    const probs = probabilidadesQ3(pistasQ3({ ...contexto, horizonteDias: dias }));
+    return { dias, riesgo: probabilidadSondaQ3(probs), q3Esperado: q3Esperado(probs) };
+  });
 }
 
 /**
@@ -147,7 +200,12 @@ function logistica(modelo, variables) {
 // 3. Evaluación de una visita
 // ---------------------------------------------------------------------------
 
-/** ¿Ya tiene el evento en esta visita? (mismas definiciones que el plan) */
+/**
+ * ¿Ya cumple el criterio en esta visita?
+ *  - Sonda: Q3 <= umbral_sonda del modelo de Noah (ahora 2: necesita cambiar la
+ *    textura) o ya contesta la pregunta 5b (tiene gastrostomía).
+ *  - VNI: Q12 <= 3 (usa ventilación).
+ */
 export function yaTiene(visita) {
   const r = visita.respuestas;
   return {
@@ -166,9 +224,9 @@ export function nivel(riesgo) {
 
 /** Mensaje para el profesional, como en la "tabla de Juan". */
 export function mensaje(sonda, vni, tiene = {}) {
-  if (tiene.sonda && tiene.vni) return 'Ya tiene sonda y VNI';
-  if (tiene.sonda) return 'Ya tiene sonda: vigilar la respiración';
-  if (tiene.vni) return 'Ya tiene VNI: vigilar la nutrición';
+  if (tiene.sonda && tiene.vni) return 'Ya cumple el criterio de sonda y de VNI';
+  if (tiene.sonda) return 'Ya cumple el criterio de sonda: hablarlo y vigilar la respiración';
+  if (tiene.vni) return 'Ya cumple el criterio de VNI: vigilar la nutrición';
   if (sonda === null || vni === null) return 'Faltan datos para calcular el riesgo';
   if (Math.max(sonda, vni) < MODELO.riesgoBajo) return 'Sin riesgo a corto plazo';
   if (vni - sonda >= MODELO.diferenciaMinima)
@@ -181,14 +239,17 @@ export function mensaje(sonda, vni, tiene = {}) {
 /**
  * Evalúa una visita: riesgos, nivel y mensaje.
  * anterior: la visita o cuestionario anterior (para la bajada de Q3), o null.
+ * primera:  la primera visita del paciente (para la velocidad), o null.
  */
-export function evaluarVisita(visita, paciente, pesoInicial, anterior = null) {
+export function evaluarVisita(visita, paciente, pesoInicial, anterior = null, primera = null) {
   const v = calcularVariables(visita, paciente, pesoInicial);
   const tiene = yaTiene(visita);
 
   let sonda = null;
   if (!tiene.sonda) {
-    sonda = MODELO.usarModeloQ3 ? riesgoSondaQ3(visita, anterior) : logistica(COEF.sonda, v);
+    sonda = MODELO.usarModeloQ3
+      ? riesgoSondaQ3({ visita, anterior, primera, paciente })
+      : logistica(COEF.sonda, v);
   }
   const vni = tiene.vni ? null : logistica(COEF.vni, v);
   const peor = Math.max(sonda ?? 0, vni ?? 0);

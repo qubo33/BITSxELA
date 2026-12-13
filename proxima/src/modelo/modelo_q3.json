@@ -1,11 +1,11 @@
 {
-  "nota": "Generado por modelos/modelo_ordinal.py. No editar a mano: volver a ejecutar el script.",
-  "esEjemplo": false,
+  "nota": "MODELO DE EJEMPLO. Se sustituye al ejecutar modelos/modelo_presentacion.py (lo genera solo). No editar a mano.",
+  "esEjemplo": true,
   "tipo": "logistica_ordinal",
-  "generado": "2026-12-12T22:00:19",
+  "generado": null,
   "variable": "q3",
   "descripcion": "Nivel de la pregunta 3 (tragar) en la próxima visita",
-  "umbral_sonda": 1,
+  "umbral_sonda": 2,
   "categorias": [
     0,
     1,
@@ -17,47 +17,53 @@
     "q3_hoy",
     "dias_en_ensayo",
     "dias_hasta_siguiente",
-    "bajada_previa"
+    "bajada_previa",
+    "velocidad",
+    "q1_hoy",
+    "q2_hoy"
   ],
   "coeficientes": {
-    "q3_hoy": 3.943859976683908,
-    "dias_en_ensayo": -0.0005201903414982285,
-    "dias_hasta_siguiente": -0.009701288695546387,
-    "bajada_previa": 1.273211455742646
+    "q3_hoy": 2.2,
+    "dias_en_ensayo": -0.0008,
+    "dias_hasta_siguiente": -0.006,
+    "bajada_previa": -0.4,
+    "velocidad": -0.8,
+    "q1_hoy": 0.45,
+    "q2_hoy": 0.35
   },
   "umbrales": [
-    4.517201056026483,
-    5.964358086361688,
-    9.754270833673827,
-    13.232174857567244
+    3.37,
+    5.03,
+    6.58,
+    9.7
   ],
   "dias_maximos": 365,
   "metricas": {
-    "pacientes_entreno": 6904,
-    "pacientes_prueba": 1726,
-    "ejemplos_prueba": 13414,
-    "acierto_nivel_exacto": 0.82,
-    "acierto_regla_simple": 0.821,
-    "alarma_sonda": {
-      "bien_avisado": 3,
-      "falsa_alarma": 8,
-      "no_avisado": 272,
-      "bien_tranquilo": 13131
-    }
+    "pacientes_entreno": null,
+    "pacientes_prueba": null,
+    "ejemplos_prueba": null,
+    "acierto_nivel_exacto": null,
+    "acierto_regla_simple": null,
+    "alarma_sonda": null,
+    "limite_alarma": 0.05,
+    "analisis_limites": null
   },
   "ejemplo_prueba": {
     "pistas": {
-      "q3_hoy": 4.0,
-      "dias_en_ensayo": 0.0,
-      "dias_hasta_siguiente": 57.0,
-      "bajada_previa": 0.0
+      "q3_hoy": 3.0,
+      "dias_en_ensayo": 270.0,
+      "dias_hasta_siguiente": 180.0,
+      "bajada_previa": 1.0,
+      "velocidad": 0.11,
+      "q1_hoy": 2.0,
+      "q2_hoy": 3.0
     },
     "probabilidades": {
-      "0": 2.2426038944401257e-05,
-      "1": 7.290036773337405e-05,
-      "2": 0.004105787467308346,
-      "3": 0.11602490282927627,
-      "4": 0.8797739832967376
+      "0": 0.032420708710862486,
+      "1": 0.11740101317062064,
+      "2": 0.3038118754442372,
+      "3": 0.4958682154331115,
+      "4": 0.05049818724116817
     }
   }
 }

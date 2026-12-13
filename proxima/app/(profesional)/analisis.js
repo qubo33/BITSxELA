@@ -29,6 +29,12 @@ const NOMBRES = {
   dias_en_ensayo: 'Días de seguimiento',
   dias_hasta_siguiente: 'Días hasta la predicción',
   bajada_previa: 'Bajada de Q3 desde la visita anterior',
+  velocidad: 'Velocidad de Q3 (puntos/mes desde la 1.ª visita)',
+  q1_hoy: 'Pregunta 1 hoy (habla)',
+  q2_hoy: 'Pregunta 2 hoy (saliva)',
+  meses_desde_sintomas: 'Meses desde los síntomas',
+  peso_hoy: 'Peso hoy (kg)',
+  fvc_hoy: 'FVC hoy (%)',
 };
 
 function Barra({ etiqueta, valor, color }) {
@@ -129,6 +135,14 @@ export default function Analisis() {
                 : 'Se rellena al ejecutar el script'}
               chevron={false}
             />
+            {mq3.analisis_limites ? mq3.analisis_limites.map((l) => (
+              <Fila
+                key={l.limite}
+                titulo={`Avisar con más del ${Math.round(l.limite * 100)} %`}
+                detalle={`Detecta ${l.detecta} de ${l.de} · ${l.avisos} avisos · aciertan ${l.avisos ? Math.round((100 * l.detecta) / l.avisos) : 0} %`}
+                chevron={false}
+              />
+            )) : null}
             <Fila
               titulo="La app calcula lo mismo que Python"
               detalle={prueba ? `Diferencia máxima: ${prueba.diferenciaMaxima.toExponential(1)}` : 'Sin ejemplo de prueba'}

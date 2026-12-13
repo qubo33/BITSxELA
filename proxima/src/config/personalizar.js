@@ -143,7 +143,7 @@ export const MODELO = {
   // false -> se usa la regresión logística de coeficientes.json.
   usarModeloQ3: true,
   // Días de la curva "probabilidad de sonda" en la ficha del paciente
-  horizontesCurvaDias: [30, 60, 90, 180, 270, 365],
+  horizontesCurvaDias: [15, 30, 60, 90, 120, 150, 180, 240, 300, 365],
 };
 
 // ---------------------------------------------------------------------------

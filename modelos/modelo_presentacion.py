@@ -3,14 +3,24 @@
 # =====================================================================
 
 import csv
-import os
+import json
 import random
-import numpy as np
+from datetime import datetime
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")                 # guarda las gráficas sin abrir ventanas
 import matplotlib.pyplot as plt
+import numpy as np
 from statsmodels.miscmodels.ordinal_model import OrderedModel
 
 
-ARCHIVO = "copiaALSFRS.csv"
+# Rutas RELATIVAS al repositorio: funcionan en cualquier ordenador (Windows o Mac).
+# Este script está en  BITSxELA/modelos/  -> la raíz del repositorio es la carpeta de arriba.
+RAIZ = Path(__file__).resolve().parent.parent
+ARCHIVO = RAIZ / "datasets" / "copiaALSFRS.csv"      # poned aquí el CSV (no se sube a GitHub)
+CARPETA_FIGURAS = RAIZ / "docs" / "figuras"
+SALIDA_APP = RAIZ / "proxima" / "src" / "modelo" / "modelo_q3.json"   # lo lee la app
 SEPARADOR = ";"
 
 COL_ID = "subject_id"
@@ -63,7 +73,8 @@ for paciente in visitas:
         dia_hoy, q3_hoy, sonda_hoy, q1_hoy, q2_hoy = lista[i]    
         dia_sig, q3_sig, sonda_sig, _, _ = lista[i + 1]      
 
-        # Si HOY ya tiene sonda (Q3 <= 1 o responde la 5b) no hay nada que predecir. Además, usar la 5b como pista sería hacer trampa.
+        # Si HOY ya cumple el criterio (Q3 <= UMBRAL_SONDA o responde la 5b) no hay nada que predecir.
+        # Además, usar la 5b como pista sería hacer trampa.
         if q3_hoy <= UMBRAL_SONDA or sonda_hoy:
             continue
 
@@ -171,8 +182,9 @@ print(f"  Verdaderos negativos:      {alarma['bien_tranquilo']}")
 # Probar varios límites para la alarma
 print("\n=== ¿QUÉ LÍMITE USAMOS PARA AVISAR? ===")
 total_bajan = sum(1 for y in y_prueba if y <= UMBRAL_SONDA)
-print("Visitas que bajan a Q3 <= 2:", total_bajan)
+print(f"Visitas que bajan a Q3 <= {UMBRAL_SONDA}:", total_bajan)
 
+analisis_limites = []
 for limite in [0.1, 0.2, 0.3, 0.4, 0.5]:
     detecta = 0
     avisos = 0
@@ -184,6 +196,8 @@ for limite in [0.1, 0.2, 0.3, 0.4, 0.5]:
     print(f"Límite {int(limite * 100)} %: detecta {detecta} de {total_bajan} "
           f"({100 * detecta / total_bajan:.1f} %) | avisos: {avisos} | "
           f"aciertan: {100 * detecta / max(avisos, 1):.1f} %")
+    analisis_limites.append({"limite": limite, "detecta": detecta, "de": total_bajan,
+                             "avisos": avisos})
 
 # Comparación: regla simple "avisar a todos los que están en 3"
 detecta = 0
@@ -265,7 +279,7 @@ else:
     print(f"\n=== PACIENTE DE EJEMPLO (Q3 hoy = {q3_hoy}, Q1 = {q1_hoy}, Q2 = {q2_hoy}) ===")
     finales = []     # [riesgo al final, nombre, color] para escribir los nombres al final
 
-    for n, (nombre, q1, q2, color, grosor) in enumerate(versiones):
+    for idx, (nombre, q1, q2, color, grosor) in enumerate(versiones):
         riesgos = []
         q3_esperado = []
         for dias in horizontes:
@@ -296,7 +310,7 @@ else:
                         edgecolor="white", linewidth=2)
             texto_meses = "≈ 1 mes" if round(mes_cruce) == 1 else f"≈ {mes_cruce:.0f} meses"
             ax1.annotate(texto_meses, (mes_cruce, UMBRAL_GRAFICA),
-                         xytext=(0, -30 - 26 * n), textcoords="offset points",   # cada etiqueta más abajo
+                         xytext=(0, -30 - 26 * idx), textcoords="offset points",   # cada etiqueta más abajo
                          ha="center", color=color, fontsize=12, fontweight="bold",
                          bbox=dict(facecolor="white", edgecolor=color, linewidth=1.2,
                                    boxstyle="round,pad=0.35"))
@@ -339,5 +353,63 @@ else:
     fig.text(0.2, 0.025, "Regresión logística ordinal entrenada con datos de PRO-ACT. "
              "Pistas: deglución (Q3), habla (Q1) y saliva (Q2) de la ALSFRS-R.",
              fontsize=9, color=GRIS_IDIBELL)
-    plt.savefig("grafica_presentacion.png", dpi=200, facecolor="white")
-    print("\nGráfica NUEVA guardada: grafica_presentacion.png")
+    CARPETA_FIGURAS.mkdir(parents=True, exist_ok=True)
+    ruta_figura = CARPETA_FIGURAS / "grafica_presentacion.png"
+    plt.savefig(ruta_figura, dpi=200, facecolor="white")
+    print("\nGráfica NUEVA guardada:", ruta_figura)
+
+
+# =====================================================================
+# 8. EXPORTAR EL MODELO PARA LA APP  ->  proxima/src/modelo/modelo_q3.json
+#    La app calcula las mismas probabilidades (y la deglución esperada) en el
+#    móvil con estos números. Fórmula de statsmodels (logit):
+#        P(Q3 <= k) = 1 / (1 + e^-(umbral_k - suma(coef_i * pista_i)))
+#    Si añadís una pista nueva, la app tiene que saber calcularla:
+#    ver la función pistasQ3 en proxima/src/modelo/riesgo.js
+# =====================================================================
+n_pistas = len(NOMBRES_PISTAS)
+coeficientes = resultado.params[:n_pistas]
+
+# OJO: statsmodels guarda los umbrales "transformados" (el primero tal cual y
+# los demás como logaritmo de la diferencia). transform_threshold_params los
+# devuelve reales, con -inf y +inf en los extremos, que se quitan.
+umbrales = modelo.transform_threshold_params(resultado.params)[1:-1]
+
+# Un ejemplo calculado aquí, para que la app compruebe que da lo mismo
+x_ejemplo = X_prueba[0] if X_prueba else X_entreno[0]
+probs_ejemplo = probabilidades(x_ejemplo)
+n_prueba = len(y_prueba)
+
+exportado = {
+    "nota": "Generado por modelos/modelo_presentacion.py. No editar a mano: volver a ejecutar el script.",
+    "esEjemplo": False,
+    "tipo": "logistica_ordinal",
+    "generado": datetime.now().isoformat(timespec="seconds"),
+    "variable": "q3",
+    "descripcion": "Nivel de la pregunta 3 (tragar) en la próxima visita",
+    "umbral_sonda": UMBRAL_SONDA,
+    "categorias": [int(c) for c in categorias],
+    "pistas": NOMBRES_PISTAS,
+    "coeficientes": {nombre: float(c) for nombre, c in zip(NOMBRES_PISTAS, coeficientes)},
+    "umbrales": [float(u) for u in umbrales],
+    "dias_maximos": 365,
+    "metricas": {
+        "pacientes_entreno": len(pac_entreno),
+        "pacientes_prueba": len(pac_prueba),
+        "ejemplos_prueba": n_prueba,
+        "acierto_nivel_exacto": round(aciertos_modelo / n_prueba, 3),
+        "acierto_regla_simple": round(aciertos_simple / n_prueba, 3),
+        "alarma_sonda": alarma,
+        "limite_alarma": 0.05,
+        "analisis_limites": analisis_limites,
+    },
+    "ejemplo_prueba": {
+        "pistas": {nombre: float(v) for nombre, v in zip(NOMBRES_PISTAS, x_ejemplo)},
+        "probabilidades": {str(int(c)): float(p) for c, p in probs_ejemplo.items()},
+    },
+}
+
+SALIDA_APP.parent.mkdir(parents=True, exist_ok=True)
+with open(SALIDA_APP, "w", encoding="utf-8") as f:
+    json.dump(exportado, f, ensure_ascii=False, indent=2)
+print("\nModelo exportado para la app:", SALIDA_APP)

@@ -17,10 +17,17 @@ import { MODELO, SERVIDOR } from '../../../src/config/personalizar';
 import { useApp } from '../../../src/datos/AppContext';
 import { analizar, exportar, prepararEntrada } from '../../../src/datos/analisis';
 import { historialPaciente } from '../../../src/datos/historial';
-import { subescalas } from '../../../src/modelo/alsfrs';
+import { PREGUNTAS, subescalas } from '../../../src/modelo/alsfrs';
 import { INFO_MODELO_Q3 } from '../../../src/modelo/riesgo';
 import { useTema } from '../../../src/tema/useTema';
 import { fechaCorta, hora } from '../../../src/utilidades/fechas';
+
+/** Texto del nivel de Q3 más cercano al valor esperado (de las respuestas del cuestionario). */
+function textoQ3(valor) {
+  const opciones = PREGUNTAS.find((p) => p.id === 'q3').opciones;
+  const nivel = Math.max(0, Math.min(4, Math.round(valor)));
+  return opciones.find(([v]) => v === nivel)?.[1] ?? '';
+}
 
 function confirmar(titulo, texto, accion) {
   if (Platform.OS === 'web') {
@@ -170,26 +177,48 @@ export default function FichaPaciente() {
         </Tarjeta>
       ) : null}
 
-      {h.curvaSonda && MODELO.usarModeloQ3 ? (
-        <Tarjeta>
-          <T v="subtitulo">Probabilidad de indicación de sonda</T>
-          <T v="pequeno" suave>
-            Modelo ordinal de la deglución: probabilidad de que la pregunta 3 baje a {INFO_MODELO_Q3.umbral_sonda} o menos
-            {INFO_MODELO_Q3.esEjemplo ? ' · coeficientes de ejemplo' : ''}.
-          </T>
-          <GraficoLinea
-            series={[{ nombre: 'Sonda', color: c.acento, datos: h.curvaSonda.filter((p) => p.riesgo !== null).map((p) => ({ x: p.dias, y: p.riesgo * 100 })) }]}
-            yMin={0} yMax={100} umbral={50} etiquetaUmbral="50 %"
-            formatoY={(x) => `${Math.round(x)}%`}
-            formatoX={(d) => `${Math.round(d)} d`}
-          />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {h.curvaSonda.map((p) => (
-              <T key={p.dias} v="pequeno" suave>{p.dias} d: <T v="pequeno" style={{ fontWeight: '700' }}>{pct(p.riesgo)}</T></T>
-            ))}
-          </View>
-        </Tarjeta>
-      ) : null}
+      {h.curvaSonda && MODELO.usarModeloQ3 ? (() => {
+        const seisMeses = h.curvaSonda.find((p) => p.dias === 180) ?? h.curvaSonda[h.curvaSonda.length - 1];
+        const cruce = h.curvaSonda.find((p) => p.riesgo !== null && p.riesgo >= 0.5);
+        return (
+          <>
+            <Tarjeta>
+              <T v="subtitulo">¿Cuándo necesitará la sonda?</T>
+              <T v="pequeno" suave>
+                Probabilidad de que la deglución (Q3) baje a {INFO_MODELO_Q3.umbral_sonda} o menos
+                {INFO_MODELO_Q3.esEjemplo ? ' · coeficientes de ejemplo' : ''}.
+              </T>
+              <GraficoLinea
+                series={[{ nombre: 'Sonda', color: c.semaforo.actuar, datos: h.curvaSonda.filter((p) => p.riesgo !== null).map((p) => ({ x: p.dias / 30.44, y: p.riesgo * 100 })) }]}
+                yMin={0} yMax={100} umbral={50} etiquetaUmbral="50 %: hablar de la sonda"
+                formatoY={(x) => `${Math.round(x)}%`}
+                formatoX={(m) => `${Math.round(m)} m`}
+              />
+              <T v="negrita" color={cruce ? c.semaforo.actuar : c.semaforo.bajo}>
+                {cruce
+                  ? `Pasa del 50 % hacia los ${Math.round(cruce.dias / 30.44)} meses (${cruce.dias} días)`
+                  : 'No pasa del 50 % en un año'}
+              </T>
+            </Tarjeta>
+
+            <Tarjeta>
+              <T v="subtitulo">Deglución esperada (Q3)</T>
+              <T v="pequeno" suave>Valor medio esperado de la pregunta 3, de 0 (solo sonda) a 4 (come normal).</T>
+              <GraficoLinea
+                series={[{ nombre: 'Q3 esperado', color: c.acento, datos: h.curvaSonda.filter((p) => p.q3Esperado !== null).map((p) => ({ x: p.dias / 30.44, y: p.q3Esperado })) }]}
+                yMin={0} yMax={4} umbral={INFO_MODELO_Q3.umbral_sonda} etiquetaUmbral="criterio de sonda"
+                formatoY={(x) => x.toFixed(0)}
+                formatoX={(m) => `${Math.round(m)} m`}
+              />
+              {seisMeses?.q3Esperado !== null && seisMeses?.q3Esperado !== undefined ? (
+                <T>
+                  En {Math.round(seisMeses.dias / 30.44)} meses: <T v="negrita">≈ {seisMeses.q3Esperado.toFixed(1)}</T> · {textoQ3(seisMeses.q3Esperado)}
+                </T>
+              ) : null}
+            </Tarjeta>
+          </>
+        );
+      })() : null}
 
       <Boton titulo="Nueva visita (cuestionario + FVC)" icono="add-circle" onPress={() => router.push(`/cuestionario?modo=visita&paciente=${paciente.id}`)} />
 
